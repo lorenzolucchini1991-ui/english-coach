@@ -15,3 +15,28 @@ export function speak(text, { rate } = {}) {
   speechSynthesis.speak(u);
   return true;
 }
+
+// Riconoscimento vocale (Chrome, Edge, Chrome Android). Restituisce una funzione per fermarlo, o null.
+export const canListen = () => !!(globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition);
+
+export function listen({ lang, onText, onEnd, onError } = {}) {
+  const Rec = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
+  if (!Rec) return null;
+  const rec = new Rec();
+  rec.lang = lang || getState().settings.voice || 'en-GB';
+  rec.interimResults = true;
+  rec.continuous = true;
+  let finalText = '';
+  rec.onresult = e => {
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) finalText += r[0].transcript + ' '; else interim += r[0].transcript;
+    }
+    onText?.((finalText + interim).trim());
+  };
+  rec.onerror = e => onError?.(e.error === 'not-allowed' ? 'Il browser non ha il permesso di usare il microfono.' : 'Non ho sentito bene: riprova o scrivi.');
+  rec.onend = () => onEnd?.(finalText.trim());
+  try { rec.start(); } catch { return null; }
+  return () => { try { rec.stop(); } catch { /* già fermo */ } };
+}

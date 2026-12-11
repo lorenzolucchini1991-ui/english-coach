@@ -320,6 +320,56 @@ t('errors page shows an empty state', async b => {
   assert.deepEqual(errors, []);
 });
 
+// ---------- Task 9: vocabolario e voce ----------
+const mkCard = (id, en, extra = {}) => ({ id, en, it: `it-${en}`, pos: 'noun', ipa: '', example: `An ${en}.`, box: 0, due: TODAY, added: TODAY, source: 'manual', ...extra });
+t('add a word to the deck with Gemini', async b => {
+  const { page, errors } = await open(b, { state: baseState(), hash: 'vocab' });
+  await page.getByRole('tab', { name: 'Mazzo' }).click();
+  await page.fill('#newword', 'eventually');
+  await page.click('button:has-text("Aggiungi")');
+  await page.getByText('alla fine').first().waitFor();
+  const s = await stateOf(page);
+  assert.equal(s.vocab.length, 1);
+  assert.equal(s.vocab[0].en, 'eventually');
+  assert.equal(s.vocab[0].due, TODAY);
+  assert.deepEqual(errors, []);
+});
+
+t('review a due card', async b => {
+  const { page } = await open(b, { state: baseState({ vocab: [mkCard('c1', 'apple'), mkCard('c2', 'pear', { due: '2999-01-01' })] }), hash: 'vocab' });
+  await page.getByText('apple').first().waitFor();
+  await page.click('button:has-text("Mostra")');
+  await page.getByText('it-apple').waitFor();
+  await page.click('button:text-is("Sapevo")');
+  await page.getByText(/Ripasso finito/).waitFor();
+  const s = await stateOf(page);
+  assert.equal(s.vocab.find(c => c.id === 'c1').box, 1);
+  assert.equal(s.vocab.find(c => c.id === 'c2').box, 0);
+});
+
+t('theme lesson adds chosen words', async b => {
+  const { page } = await open(b, { state: baseState(), hash: 'vocab' });
+  await page.getByRole('tab', { name: 'Temi' }).click();
+  await page.click('[data-theme="v14"]');
+  await page.getByText('boarding pass').first().waitFor();
+  await page.uncheck('input[data-w="1"]');
+  await page.click('button:has-text("Aggiungi al mazzo")');
+  await page.waitForSelector('.quiz');
+  const s = await stateOf(page);
+  assert.deepEqual(s.vocab.map(c => c.en), ['boarding pass']);
+  assert.equal(s.vocab[0].source, 'theme');
+});
+
+t('without speech support the app degrades quietly', async b => {
+  const { page, errors } = await open(b, {
+    state: baseState({ vocab: [mkCard('c1', 'apple')] }), hash: 'vocab',
+    init: () => { delete window.speechSynthesis; delete window.SpeechSynthesisUtterance; delete window.SpeechRecognition; delete window.webkitSpeechRecognition; },
+  });
+  await page.getByText('apple').first().waitFor();
+  assert.equal(await page.locator('.say').first().isVisible().catch(() => false), false);
+  assert.deepEqual(errors, []);
+});
+
 // ---------- runner ----------
 const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1', '--directory', ROOT], { stdio: 'ignore' });
 let failed = 0, passed = 0;

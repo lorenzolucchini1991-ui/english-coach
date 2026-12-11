@@ -174,3 +174,4 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
 .fig { position: relative; min-height: 220px; }
 .fig > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .legend { font-size: 14px; color: var(--muted); }
+.no-tts .say { display: none !important; }
