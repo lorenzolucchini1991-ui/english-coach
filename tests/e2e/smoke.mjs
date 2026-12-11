@@ -53,7 +53,7 @@ const QUIZ = `
   window.__done = null;
   ui.quiz(host.querySelector('#qz'), [
     { id: 'a', type: 'gap', prompt: 'I ___ him yesterday.', answer: 'saw', why: 'past', topic: 'e26' },
-    { id: 'b', type: 'mc', prompt: 'Pick', options: ['x', 'y'], answer: 'y', why: 'y!', topic: 'e26' },
+    { id: 'b', type: 'mc', prompt: 'Pick', options: ['x', 'y'], answer: 'y', why: 'y!', topic: 'e26', kind: 'vocabulary' },
     { id: 'c', type: 'gap', prompt: 'She ___ there.', answer: 'has been', why: 'pp', topic: 'e23' },
   ], { level: 'B1', onDone: r => { window.__done = r; } });
 `;
@@ -106,6 +106,7 @@ t('quiz grades locally and with the judge, then reports results', async b => {
   const done = await page.evaluate(() => window.__done);
   assert.equal(done.length, 3);
   assert.equal(done.find(r => r.item.id === 'b').disputed, true);
+  assert.equal(done.find(r => r.item.id === 'b').kind, 'vocabulary', 'il tipo di errore arriva dall’esercizio');
   assert.deepEqual(errors, []);
 });
 

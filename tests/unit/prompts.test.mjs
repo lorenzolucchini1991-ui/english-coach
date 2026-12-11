@@ -80,3 +80,13 @@ test('defineWords asks for all the words in one call and drops empty entries', (
   assert.deepEqual(spec.validate({ words: [{ en: 'harpoon', it: 'arpione' }, { it: 'x' }] }).words.map(w => w.en), ['harpoon']);
   assert.deepEqual(spec.validate({}).words, []);
 });
+
+test('exercise items carry a known error kind', () => {
+  const spec = p.exercises({ topics: ['e23'], level: 'B1' });
+  assert.match(spec.prompt, /"kind"/);
+  const out = spec.validate({ items: [
+    { id: '1', type: 'mc', prompt: 'a', options: ['x', 'y'], answer: 'y', kind: 'preposition' },
+    { id: '2', type: 'gap', prompt: 'b', answer: 'z', kind: 'nonsense' },
+  ] });
+  assert.deepEqual(out.items.map(i => i.kind), ['preposition', 'other']);
+});

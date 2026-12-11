@@ -179,9 +179,9 @@ export function quiz(el, items, { onDone, level = 'B1', submitLabel = 'Correggi'
       }
     }
     results = local.map(r => {
-      if (r.ok !== null) return { ...r, corrected: r.item.answer, why: r.item.why, kind: 'other', topic: r.item.topic || null, disputed: false };
+      if (r.ok !== null) return { ...r, corrected: r.item.answer, why: r.item.why, kind: r.item.kind || 'other', topic: r.item.topic || null, disputed: false };
       const j = judged.get(r.item.id);
-      if (!j) return { ...r, ok: false, corrected: r.item.answer, why: r.item.why, kind: 'other', topic: r.item.topic || null, disputed: false };
+      if (!j) return { ...r, ok: false, corrected: r.item.answer, why: r.item.why, kind: r.item.kind || 'other', topic: r.item.topic || null, disputed: false };
       return { ...r, ok: j.ok, corrected: j.ok ? r.given : (j.corrected || r.item.answer), why: j.ok ? '' : (j.why || r.item.why), kind: j.kind, topic: j.topic || r.item.topic || null, disputed: false };
     });
     paint();

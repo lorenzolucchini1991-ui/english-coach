@@ -29,6 +29,7 @@ function item(x) {
   if (str(x.instruction)) out.instruction = str(x.instruction);
   if (level(x.level)) out.level = x.level;
   if (str(x.errRef)) out.errRef = str(x.errRef);
+  out.kind = kind(x.kind);
   return out;
 }
 const items = x => {
@@ -70,7 +71,7 @@ const focusText = focus => arr(focus).length
   ? `The student's recurring mistakes (target them; set "errRef" to the mistake id on items that practise it):\n${focus.map(e => `- [${e.id}] wrong: "${e.wrong}" → correct: "${e.correct}"`).join('\n')}`
   : '';
 const topicNames = ids => arr(ids).map(id => topicById(id)).filter(Boolean).map(t => `${t.id} (${t.title})`).join('; ');
-const ITEM_SHAPE = '{"id":"1","type":"mc|gap|open","instruction":"short instruction in Italian","prompt":"the sentence; use ___ for the gap","options":["only for mc"],"answer":"the single best answer","accept":["other fully correct answers"],"why":"short explanation of the rule","topic":"topic id","level":"A1..C1","errRef":"mistake id or omit"}';
+const ITEM_SHAPE = '{"id":"1","type":"mc|gap|open","instruction":"short instruction in Italian","prompt":"the sentence; use ___ for the gap","options":["only for mc"],"answer":"the single best answer","accept":["other fully correct answers"],"why":"short explanation of the rule","topic":"topic id","kind":"error kind a wrong answer would show: ' + KINDS.join('|') + '","level":"A1..C1","errRef":"mistake id or omit"}';
 
 // ---------- builders ----------
 export const p = {
