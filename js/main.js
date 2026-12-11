@@ -47,8 +47,11 @@ async function route() {
     const mod = await import(`./views/${view}.js`);
     if (seq !== renderSeq) return;
     app.dataset.view = view;
-    app.innerHTML = '';
-    await mod.render(app, param);
+    // Un contenitore nuovo a ogni pagina: i listener della pagina precedente spariscono con lei.
+    const host = document.createElement('div');
+    host.className = 'view';
+    app.replaceChildren(host);
+    await mod.render(host, param);
   } catch (e) {
     console.error(e);
     app.innerHTML = h`<div class="alert"><p>Questa pagina non si è caricata: ${String(e.message || e)}</p><a href="#today">Torna a Oggi</a></div>`;

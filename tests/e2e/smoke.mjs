@@ -205,6 +205,72 @@ t('monthly level test updates level without touching topics', async b => {
   assert.equal(s.tests.at(-1).kind, 'level');
 });
 
+// ---------- Task 7: grammatica ----------
+t('grammar list opens a topic and marks it in progress', async b => {
+  const { page, errors } = await open(b, { state: baseState(), hash: 'grammar' });
+  await page.getByRole('tab', { name: /English Grammar in Use/ }).waitFor();
+  await page.click('a[href="#topic/g04"]');
+  await page.waitForFunction(() => location.hash === '#topic/g04');
+  await page.getByText('Il present perfect collega').waitFor();
+  assert.equal((await stateOf(page)).topics.g04.status, 'doing');
+  await page.click('nav a[href="#grammar"]');
+  await page.getByRole('tab', { name: /Essential/ }).click();
+  await page.waitForSelector('a[href="#topic/e01"]');
+  assert.deepEqual(errors, []);
+});
+
+t('topic explanation is cached', async b => {
+  const { page, mock } = await open(b, { state: baseState(), hash: 'topic/e23' });
+  await page.getByText('Il present perfect collega').waitFor();
+  assert.match(await page.innerHTML('main'), /<strong>have\/has<\/strong>/);
+  const n = mock.calls.length;
+  await page.click('nav a[href="#today"]');
+  await page.evaluate(() => { location.hash = '#topic/e23'; });
+  await page.getByText('Il present perfect collega').waitFor();
+  assert.equal(mock.calls.length, n);
+});
+
+t('topic exercises update topic stats', async b => {
+  const { page } = await open(b, { state: baseState(), hash: 'topic/e23' });
+  await page.getByRole('tab', { name: 'Esercizi', exact: true }).click();
+  await page.click('button:has-text("Nuovi esercizi")');
+  await page.waitForSelector('.quiz');
+  await page.fill('[data-id="1"] input', 'saw');
+  await page.click('[data-id="2"] button:has-text("has lived")');
+  await page.fill('[data-id="3"] textarea', "I've never seen it.");
+  await page.click('button:has-text("Correggi")');
+  await page.waitForSelector('.quiz.graded');
+  assert.match(await page.textContent('.quiz-score'), /3\s*\/\s*3/);
+  await page.click('button:has-text("Continua")');
+  const s = await stateOf(page);
+  assert.equal(s.topics.e23.total, 3);
+  assert.equal(s.errors.length, 0);
+});
+
+t('book exercises are checked line by line and errors saved', async b => {
+  const { page } = await open(b, { state: baseState(), hash: 'topic/e26' });
+  await page.getByRole('tab', { name: /libro/ }).click();
+  await page.fill('#unit', '19');
+  await page.fill('#lines', 'She has lived here since 2010.\nI have seen him yesterday.\n\nWe went home.');
+  await page.click('button:has-text("Correggi le frasi")');
+  await page.getByText('I saw him yesterday.').waitFor();
+  const s = await stateOf(page);
+  assert.equal(s.topics.e26.unit, '19');
+  assert.equal(s.errors.length, 1);
+  assert.equal(s.errors[0].source, 'book');
+  assert.equal(s.errors[0].correct, 'I saw him yesterday.');
+});
+
+t('teach-back stores a score', async b => {
+  const { page } = await open(b, { state: baseState(), hash: 'topic/e23' });
+  await page.getByRole('tab', { name: /Spiegalo tu/ }).click();
+  await page.fill('#teach', 'Il present perfect si usa per esperienze senza tempo preciso...');
+  await page.click('button:has-text("Valuta la spiegazione")');
+  await page.getByText('Buona spiegazione.').waitFor();
+  const s = await stateOf(page);
+  assert.equal(s.topics.e23.teach[0].score, 7);
+});
+
 // ---------- runner ----------
 const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1', '--directory', ROOT], { stdio: 'ignore' });
 let failed = 0, passed = 0;
