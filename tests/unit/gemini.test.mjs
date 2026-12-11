@@ -118,3 +118,19 @@ test('listModels hides models that cannot write text', async () => {
     .map(n => ({ name: 'models/' + n, supportedGenerationMethods: ['generateContent'] })) }));
   assert.deepEqual(await listModels(), ['gemini-2.5-flash', 'gemini-3.8-flash']);
 });
+
+test('a model whose free quota is used up (429) falls back to another model', async () => {
+  withKey();
+  const urls = [];
+  setFetch(async url => { urls.push(url); return url.includes(`/${DEFAULT_MODEL}:`) ? fail(429, { error: { status: 'RESOURCE_EXHAUSTED' } }) : reply('{"ok":true}'); });
+  assert.deepEqual(await ask({ system: 's', prompt: 'p' }), { ok: true });
+  assert.equal(urls.filter(u => u.includes(`/${DEFAULT_MODEL}:`)).length, 1, 'niente nuovi tentativi sullo stesso modello senza quota');
+});
+
+test('when every model is out of quota the quota message is shown', async () => {
+  withKey();
+  let n = 0;
+  setFetch(async () => { n++; return fail(429, { error: { status: 'RESOURCE_EXHAUSTED' } }); });
+  await assert.rejects(ask({ system: 's', prompt: 'p' }), e => e.code === 'quota');
+  assert.equal(n, 1 + FALLBACK_MODELS.length);
+});

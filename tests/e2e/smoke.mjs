@@ -116,7 +116,7 @@ t('quota error keeps the typed answers', async b => {
   await page.fill('[data-id="a"] input', 'have seen');
   await page.click('[data-id="b"] button:has-text("y")');
   await page.fill('[data-id="c"] input', 'has been');
-  mock.failNext.push(429);
+  mock.failNext.push(429, 429, 429, 429); // tutti i modelli senza quota
   await page.click('button:has-text("Correggi")');
   await page.getByText(/limite gratuito/).waitFor();
   assert.equal(await page.inputValue('[data-id="a"] input'), 'have seen');

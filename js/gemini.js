@@ -2,8 +2,9 @@
 import { getState } from './store.js';
 
 export const DEFAULT_MODEL = 'gemini-2.5-flash';
-// Alias che Google tiene aggiornati: si usano se il modello scelto è sovraccarico o non esiste più.
-export const FALLBACK_MODELS = ['gemini-flash-latest', 'gemini-flash-lite-latest'];
+// Modelli di riserva: ognuno ha un limite gratuito suo, quindi si usano quando il modello scelto
+// ha finito la quota, è sovraccarico o non esiste più. Gli alias "-latest" li aggiorna Google.
+export const FALLBACK_MODELS = ['gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-flash-latest'];
 const API = 'https://generativelanguage.googleapis.com/v1beta';
 const KEY = 'ec.apiKey';
 
@@ -25,7 +26,7 @@ export const hasKey = () => !!getKey();
 const MESSAGES = {
   nokey: 'Manca la chiave Gemini: aggiungila nelle Impostazioni.',
   badkey: 'La chiave Gemini non è valida.',
-  quota: 'Hai raggiunto il limite gratuito di Gemini per ora. Riprova tra qualche minuto (o domani se è il limite giornaliero).',
+  quota: 'Hai raggiunto il limite gratuito della tua chiave Gemini (vale per l’uso tramite chiave, non per il sito di Gemini). Riprova tra qualche minuto, o domani se è il limite giornaliero.',
   busy: 'Gemini è sovraccarico in questo momento (succede nelle ore di punta). Le tue risposte restano qui: riprova tra un minuto.',
   network: 'Connessione assente o instabile. Le tue risposte restano qui: riprova.',
   model: 'Il modello scelto non è disponibile: scegline un altro nelle Impostazioni.',
@@ -97,22 +98,22 @@ async function generate({ system, prompt, temperature, image }) {
     }),
   };
   // Sovraccarico (5xx): due nuovi tentativi sullo stesso modello, poi i modelli di riserva.
-  // Modello inesistente (404): si passa subito al modello di riserva.
+  // Quota finita (429) o modello inesistente (404): si passa subito al modello di riserva.
   const chain = [model(), ...FALLBACK_MODELS.filter(m => m !== model())];
-  let body, last;
+  let body, last, quota;
   for (const m of chain) {
     for (let attempt = 0; attempt < 3 && !body; attempt++) {
       try { body = await call(`models/${m}:generateContent`, init); }
       catch (e) {
         last = e;
         if (e.code === 'busy' && attempt < 2) { await sleep(1500 * (attempt + 1)); continue; }
-        if (e.code === 'busy' || e.code === 'model') break;
+        if (e.code === 'busy' || e.code === 'model' || e.code === 'quota') { if (e.code === 'quota') quota = e; break; }
         throw e;
       }
     }
     if (body) break;
   }
-  if (!body) throw last;
+  if (!body) throw quota || last;
   const cand = body?.candidates?.[0];
   return (cand?.content?.parts || []).filter(x => !x.thought && typeof x.text === 'string').map(x => x.text).join('');
 }
