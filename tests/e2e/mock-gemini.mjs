@@ -90,7 +90,10 @@ export async function installMock(page, opts = {}) {
     const prompt = body.contents?.[0]?.parts?.[0]?.text || '';
     const system = body.systemInstruction?.parts?.[0]?.text || '';
     state.calls.push(prompt);
-    if (state.failNext.length) return route.fulfill({ status: state.failNext.shift(), json: { error: { status: 'RESOURCE_EXHAUSTED' } } });
+    if (state.failNext.length) {
+      const status = state.failNext.shift();
+      return route.fulfill({ status, json: { error: status === 429 ? { status: 'RESOURCE_EXHAUSTED' } : { status: 'PERMISSION_DENIED', message: 'denied' } } });
+    }
     let text;
     if (state.garbage > 0) { state.garbage--; text = 'not json at all'; }
     else text = JSON.stringify((opts.fixture || fixture)(prompt, system));

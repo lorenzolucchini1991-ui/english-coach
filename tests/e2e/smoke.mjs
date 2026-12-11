@@ -132,6 +132,79 @@ t('garbage JSON twice shows a clear message', async b => {
   await page.getByText(/incomprensibile/).waitFor();
 });
 
+// ---------- Task 6: benvenuto e test di livello ----------
+async function answerPlacement(page, rightUpTo) {
+  for (let i = 1; i <= 25; i++) await page.click(`[data-id="${i}"] button:has-text("${i <= rightUpTo ? 'right' : 'wrong'}")`);
+}
+t('onboarding: key, placement and writing set level and book', async b => {
+  const { page, errors } = await open(b, { key: '', state: null });
+  await page.fill('#key', 'MY-NEW-KEY');
+  await page.click('button:has-text("Prova chiave")');
+  await page.click('button:has-text("Inizia il test")');
+  await page.waitForSelector('.quiz');
+  await answerPlacement(page, 15);
+  await page.click('button:has-text("Correggi")');
+  await page.click('button:has-text("Continua")');
+  const boxes = page.locator('textarea.wr');
+  for (let i = 0; i < 3; i++) await boxes.nth(i).fill('I have gone to London last year.');
+  await page.click('button:has-text("Correggi i testi")');
+  await page.getByText('I went to London last year').first().waitFor();
+  await page.click('button:has-text("Vedi il risultato")');
+  await page.getByText(/Intermedio/).first().waitFor();
+  await page.click('button:has-text("Inizia")');
+  await page.getByRole('heading', { name: /Oggi/ }).first().waitFor();
+  const s = await stateOf(page);
+  assert.equal(s.profile.level, 'B1');
+  assert.equal(s.profile.book, 'grammar');
+  assert.equal(s.topics.e01.status, 'known');
+  assert.equal(s.topics.g01, undefined);
+  assert.equal(s.tests.at(-1).kind, 'placement');
+  assert.equal(s.tests.at(-1).score, 15);
+  assert.equal(s.errors.length, 1, 'errore dai testi scritti');
+  assert.equal(await page.evaluate(() => localStorage.getItem('ec.apiKey')), 'MY-NEW-KEY');
+  assert.ok(!JSON.stringify(s).includes('MY-NEW-KEY'));
+  assert.deepEqual(errors, []);
+});
+
+t('onboarding: skip the test and choose a level', async b => {
+  const { page } = await open(b, { key: 'K', state: null });
+  await page.click('button:has-text("Salta")');
+  await page.selectOption('#lvl', 'A2');
+  await page.click('button:has-text("Conferma")');
+  await page.getByRole('heading', { name: /Oggi/ }).first().waitFor();
+  const s = await stateOf(page);
+  assert.equal(s.profile.level, 'A2');
+  assert.equal(s.profile.book, 'essential');
+  assert.equal(s.topics.e01.status, 'known');
+  assert.notEqual(s.topics.e30?.status, 'known');
+});
+
+t('bad key shows an error and stays', async b => {
+  const { page, mock } = await open(b, { key: '', state: null });
+  mock.failNext.push(403);
+  await page.fill('#key', 'WRONG');
+  await page.click('button:has-text("Prova chiave")');
+  await page.getByText(/non è valida/).waitFor();
+  assert.equal(await page.evaluate(() => localStorage.getItem('ec.apiKey')), null);
+});
+
+t('monthly level test updates level without touching topics', async b => {
+  const { page } = await open(b, { state: baseState({ topics: { g01: { status: 'done', unit: '', right: 0, total: 0 } } }), hash: 'welcome/level' });
+  await page.click('button:has-text("Inizia il test")');
+  await page.waitForSelector('.quiz');
+  await answerPlacement(page, 20);
+  await page.click('button:has-text("Correggi")');
+  await page.click('button:has-text("Continua")');
+  await page.click('button:has-text("Salta questa parte")');
+  await page.getByText(/B2/).first().waitFor();
+  await page.click('button:has-text("Inizia")');
+  const s = await stateOf(page);
+  assert.equal(s.profile.level, 'B2');
+  assert.equal(s.profile.book, 'grammar');
+  assert.equal(s.topics.g01.status, 'done');
+  assert.equal(s.tests.at(-1).kind, 'level');
+});
+
 // ---------- runner ----------
 const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1', '--directory', ROOT], { stdio: 'ignore' });
 let failed = 0, passed = 0;
