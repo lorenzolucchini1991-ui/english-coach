@@ -200,10 +200,11 @@ export function journal(el, { onDone } = {}) {
       addErrors(out.errors, 'journal');
     }
     const added = [];
-    for (const w of words.filter(x => !hasCard(x))) {
-      const def = await run(res, p.defineWord({ word: w, level: level() }), `Cerco “${w}”…`);
-      addCards([{ ...def, en: def.en || w }], 'journal');
-      added.push(def);
+    const fresh = words.filter(x => !hasCard(x));
+    if (fresh.length) {
+      const defs = (await run(res, p.defineWords({ words: fresh, level: level() }), 'Cerco le parole nuove…')).words;
+      addCards(defs, 'journal');
+      added.push(...defs);
     }
     update(d => { d.journal.push({ date: localDate(), book, chapter, words, summary, score: out?.score ?? null, corrected: out?.corrected || '' }); });
     res.innerHTML = h`<div class="card stack">

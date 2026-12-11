@@ -41,7 +41,7 @@ test('explain follows the language choice', () => {
 test('every builder returns system, prompt and validate', () => {
   const args = { topic: 'e23', topics: ['e23'], level: 'B1', items: [], focus: [], text: 't', sentences: ['s'], unit: '12',
     theme: 'Viaggi', known: [], word: 'w', dir: 'it-en', pairs: [], words: [], line: 'l', scenario: 'bar', history: [], context: 'c' };
-  for (const name of ['placement', 'exercises', 'judge', 'explain', 'bookCheck', 'teachBack', 'vocabLesson', 'defineWord',
+  for (const name of ['placement', 'exercises', 'judge', 'explain', 'bookCheck', 'teachBack', 'vocabLesson', 'defineWord', 'defineWords',
     'translation', 'checkTranslation', 'microReading', 'dictation', 'filmLine', 'chatTurn', 'chatReview', 'correctText']) {
     const s = p[name](args);
     assert.equal(typeof s.system, 'string', name);
@@ -71,4 +71,12 @@ test('duplicate item ids from Gemini are made unique', () => {
   ] });
   assert.equal(out.items.length, 2);
   assert.notEqual(out.items[0].id, out.items[1].id);
+});
+
+test('defineWords asks for all the words in one call and drops empty entries', () => {
+  const spec = p.defineWords({ words: ['harpoon', 'reluctant'], level: 'B1' });
+  assert.match(spec.prompt, /harpoon/);
+  assert.match(spec.prompt, /reluctant/);
+  assert.deepEqual(spec.validate({ words: [{ en: 'harpoon', it: 'arpione' }, { it: 'x' }] }).words.map(w => w.en), ['harpoon']);
+  assert.deepEqual(spec.validate({}).words, []);
 });

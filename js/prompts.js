@@ -174,6 +174,17 @@ JSON: {"en":"the word","it":"significato in italiano","pos":"part of speech","ip
     };
   },
 
+  defineWords({ words: ws = [], level: lvl }) {
+    return {
+      system: system(),
+      temperature: 0.2,
+      prompt: `Give learner's dictionary entries for these words (level ${lvl}), one entry per word, in the same order. For each, give the most common meaning; if a word is misspelled, correct it.
+WORDS: ${JSON.stringify(ws)}
+JSON: {"words":[{"en":"the word","it":"significato in italiano","pos":"part of speech","ipa":"/IPA/","example":"natural example sentence"}]}`,
+      validate: o => ({ words: words(o?.words) }),
+    };
+  },
+
   translation({ level: lvl, dir = 'it-en', focus = [], theme = '' }) {
     const from = dir === 'it-en' ? 'Italian' : 'English';
     return {

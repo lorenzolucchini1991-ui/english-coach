@@ -2,6 +2,8 @@
 import { getState } from './store.js';
 
 export const DEFAULT_MODEL = 'gemini-2.5-flash';
+// Alias che Google tiene aggiornati: si usano se il modello scelto è sovraccarico o non esiste più.
+export const FALLBACK_MODELS = ['gemini-flash-latest', 'gemini-flash-lite-latest'];
 const API = 'https://generativelanguage.googleapis.com/v1beta';
 const KEY = 'ec.apiKey';
 
@@ -9,6 +11,8 @@ let storage = globalThis.localStorage;
 let fetcher = (...a) => globalThis.fetch(...a);
 export const setStorage = st => { storage = st; };
 export const setFetch = fn => { fetcher = fn; };
+let sleep = ms => new Promise(r => setTimeout(r, ms));
+export const setSleep = fn => { sleep = fn; };
 
 export function getKey() {
   try { return (storage?.getItem(KEY) || '').trim(); } catch { return ''; }
@@ -22,6 +26,7 @@ const MESSAGES = {
   nokey: 'Manca la chiave Gemini: aggiungila nelle Impostazioni.',
   badkey: 'La chiave Gemini non è valida.',
   quota: 'Hai raggiunto il limite gratuito di Gemini per ora. Riprova tra qualche minuto (o domani se è il limite giornaliero).',
+  busy: 'Gemini è sovraccarico in questo momento (succede nelle ore di punta). Le tue risposte restano qui: riprova tra un minuto.',
   network: 'Connessione assente o instabile. Le tue risposte restano qui: riprova.',
   model: 'Il modello scelto non è disponibile: scegline un altro nelle Impostazioni.',
   badjson: 'Gemini ha risposto in modo incomprensibile. Riprova.',
@@ -74,7 +79,7 @@ async function call(path, init) {
     if (res.status === 429 || err.status === 'RESOURCE_EXHAUSTED') throw new GeminiError('quota');
     if (res.status === 401 || res.status === 403 || /API_KEY_INVALID|API key not valid/i.test(reasons)) throw new GeminiError('badkey');
     if (res.status === 404) throw new GeminiError('model');
-    if (res.status >= 500) throw new GeminiError('network', `HTTP ${res.status}`);
+    if (res.status >= 500) throw new GeminiError('busy', `HTTP ${res.status}`);
     throw new GeminiError('badjson', err.message || `HTTP ${res.status}`);
   }
   return body;
@@ -83,14 +88,31 @@ async function call(path, init) {
 async function generate({ system, prompt, temperature, image }) {
   const parts = [{ text: prompt }];
   if (image) parts.push({ inline_data: { mime_type: image.mimeType, data: image.data } });
-  const body = await call(`models/${model()}:generateContent`, {
+  const init = {
     method: 'POST',
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: 'user', parts }],
       generationConfig: { temperature, responseMimeType: 'application/json' },
     }),
-  });
+  };
+  // Sovraccarico (5xx): due nuovi tentativi sullo stesso modello, poi i modelli di riserva.
+  // Modello inesistente (404): si passa subito al modello di riserva.
+  const chain = [model(), ...FALLBACK_MODELS.filter(m => m !== model())];
+  let body, last;
+  for (const m of chain) {
+    for (let attempt = 0; attempt < 3 && !body; attempt++) {
+      try { body = await call(`models/${m}:generateContent`, init); }
+      catch (e) {
+        last = e;
+        if (e.code === 'busy' && attempt < 2) { await sleep(1500 * (attempt + 1)); continue; }
+        if (e.code === 'busy' || e.code === 'model') break;
+        throw e;
+      }
+    }
+    if (body) break;
+  }
+  if (!body) throw last;
   const cand = body?.candidates?.[0];
   return (cand?.content?.parts || []).filter(x => !x.thought && typeof x.text === 'string').map(x => x.text).join('');
 }
@@ -108,7 +130,8 @@ export async function listModels() {
   const body = await call('models?pageSize=200', { method: 'GET' });
   const names = (body?.models || [])
     .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
-    .map(m => String(m.name).replace(/^models\//, ''));
+    .map(m => String(m.name).replace(/^models\//, ''))
+    .filter(n => /^gemini-/.test(n) && !/tts|image|banana|robotics|computer-use|transcribe|embedding|audio|live/.test(n));
   return names.sort((a, b) => (/flash/.test(b) - /flash/.test(a)) || a.localeCompare(b));
 }
 

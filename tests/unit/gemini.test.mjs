@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeStorage } from './helpers.mjs';
-import { DEFAULT_MODEL, setStorage, setFetch, getKey, setKey, hasKey, ask, parseJSON, listModels, GeminiError } from '../../js/gemini.js';
+import { DEFAULT_MODEL, FALLBACK_MODELS, setSleep, setStorage, setFetch, getKey, setKey, hasKey, ask, parseJSON, listModels, GeminiError } from '../../js/gemini.js';
 
 const ok = obj => ({ ok: true, status: 200, json: async () => obj });
 const reply = text => ok({ candidates: [{ content: { parts: [{ text }] } }] });
 const fail = (status, body = {}) => ({ ok: false, status, json: async () => body });
 
+setSleep(async () => {});
 function withKey() { setStorage(fakeStorage({ 'ec.apiKey': 'KEY-1' })); }
 
 test('no key rejects with nokey', async () => {
@@ -83,4 +84,37 @@ test('listModels keeps generateContent models, flash first', async () => {
     { name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] },
   ] }));
   assert.deepEqual(await listModels(), ['gemini-2.5-flash', 'gemini-2.5-pro']);
+});
+
+test('an overloaded model (503) is retried and then answers', async () => {
+  withKey();
+  let n = 0;
+  setFetch(async () => (++n === 1 ? fail(503, { error: { status: 'UNAVAILABLE' } }) : reply('{"a":1}')));
+  assert.deepEqual(await ask({ system: 's', prompt: 'p' }), { a: 1 });
+  assert.equal(n, 2);
+});
+
+test('a model that stays overloaded or is gone falls back to another model', async () => {
+  withKey();
+  for (const status of [503, 404]) {
+    const urls = [];
+    setFetch(async url => { urls.push(url); return url.includes(`/${DEFAULT_MODEL}:`) ? fail(status) : reply('{"ok":true}'); });
+    assert.deepEqual(await ask({ system: 's', prompt: 'p' }), { ok: true });
+    assert.ok(urls.at(-1).includes(`/models/${FALLBACK_MODELS[0]}:`), urls.at(-1));
+  }
+});
+
+test('when every model is overloaded the error says so, after a few calls only', async () => {
+  withKey();
+  let n = 0;
+  setFetch(async () => { n++; return fail(503, { error: { status: 'UNAVAILABLE' } }); });
+  await assert.rejects(ask({ system: 's', prompt: 'p' }), e => e.code === 'busy' && /sovraccaric/i.test(e.message));
+  assert.ok(n <= 3 * (1 + FALLBACK_MODELS.length), `troppe chiamate: ${n}`);
+});
+
+test('listModels hides models that cannot write text', async () => {
+  withKey();
+  setFetch(async () => ok({ models: ['gemini-2.5-flash', 'gemini-2.5-flash-preview-tts', 'gemini-3-pro-image', 'gemini-nano-banana-3', 'gemma-3-27b-it', 'gemini-robotics-er-2-preview', 'gemini-3.5-transcribe', 'gemini-3.8-flash']
+    .map(n => ({ name: 'models/' + n, supportedGenerationMethods: ['generateContent'] })) }));
+  assert.deepEqual(await listModels(), ['gemini-2.5-flash', 'gemini-3.8-flash']);
 });

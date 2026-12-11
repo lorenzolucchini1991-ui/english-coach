@@ -467,18 +467,19 @@ t('film line explained and words added', async b => {
 });
 
 t('reading journal corrects the summary and saves words', async b => {
-  const { page } = await open(b, { state: baseState(), hash: 'practice/journal' });
+  const { page, mock } = await open(b, { state: baseState(), hash: 'practice/journal' });
   await page.fill('#book', 'The Old Man and the Sea');
   await page.fill('#chapter', '1');
-  await page.fill('#words', 'harpoon');
+  await page.fill('#words', 'harpoon, reluctant, to sail');
   await page.fill('#summary', 'I have gone to London last year.');
   await page.click('button:has-text("Salva e correggi")');
   await page.getByText('I went to London last year.').first().waitFor();
+  assert.ok(mock.calls.length <= 2, `una chiamata per il riassunto e una per le parole, non ${mock.calls.length}`);
   const s = await stateOf(page);
   assert.equal(s.journal.length, 1);
   assert.equal(s.journal[0].book, 'The Old Man and the Sea');
   assert.equal(s.errors.length, 1);
-  assert.equal(s.vocab[0].en, 'harpoon');
+  assert.deepEqual(s.vocab.map(v => v.en), ['harpoon', 'reluctant', 'to sail']);
 });
 
 t('conversation works by typing when there is no microphone', async b => {

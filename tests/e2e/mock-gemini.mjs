@@ -50,6 +50,10 @@ export function fixture(prompt, system) {
     ],
     items: [item(1, { type: 'gap', prompt: 'Show your ___ pass.', answer: 'boarding' })],
   };
+  if (/dictionary entries for these words/.test(P)) {
+    const ws = JSON.parse(P.match(/WORDS: (\[.*\])/)[1]);
+    return { words: ws.map(w => ({ en: w, it: 'significato', pos: 'noun', ipa: '/x/', example: `${w} in a sentence.` })) };
+  }
   if (/dictionary entry/.test(P)) {
     const w = (P.match(/entry for "([^"]+)"/) || [])[1] || 'word';
     return { en: w, it: 'alla fine', pos: 'adverb', ipa: '/ɪˈventʃuəli/', example: `${w} in a sentence.` };
