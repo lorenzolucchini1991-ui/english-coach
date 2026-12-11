@@ -1,0 +1,10 @@
+{
+  "name": "english-coach",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/unit/*.test.mjs",
+    "e2e": "node tests/e2e/smoke.mjs",
+    "serve": "python3 -m http.server 8765"
+  }
+}
