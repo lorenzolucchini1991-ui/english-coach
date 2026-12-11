@@ -24,8 +24,12 @@ const PARENT = { topic: 'grammar', session: 'today' };
 const app = document.getElementById('app');
 const nav = document.getElementById('nav');
 
+const TOP_ON_PHONE = ['errors', 'progress', 'settings'];
+const nav2 = document.getElementById('nav2');
+const link = (id, label, active) => h`<a href="#${id}" class="${TOP_ON_PHONE.includes(id) ? 'm-top' : ''}" ${active === id ? raw('aria-current="page"') : ''} aria-label="${label}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${raw(ICON[id])}</svg><span>${label}</span></a>`;
 function renderNav(active) {
-  nav.innerHTML = NAV.map(([id, label]) => h`<a href="#${id}" ${active === id ? raw('aria-current="page"') : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${raw(ICON[id])}</svg><span>${label}</span></a>`).join('');
+  nav.innerHTML = NAV.map(([id, label]) => link(id, label, active)).join('');
+  nav2.innerHTML = NAV.filter(([id]) => TOP_ON_PHONE.includes(id)).map(([id, label]) => link(id, label, active)).join('');
 }
 
 export function parseHash(hash = location.hash) {
@@ -42,7 +46,7 @@ async function route() {
   if (ready && view === 'welcome' && !param) view = 'today';
   const seq = ++renderSeq;
   renderNav(PARENT[view] || view);
-  nav.hidden = view === 'welcome';
+  nav.hidden = nav2.hidden = view === 'welcome';
   try {
     const mod = await import(`./views/${view}.js`);
     if (seq !== renderSeq) return;

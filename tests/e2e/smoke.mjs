@@ -75,7 +75,7 @@ for (const [w, h] of [[1280, 900], [390, 844]]) {
   t(`every nav view renders at ${w}px`, async b => {
     const { page, errors } = await open(b, { state: baseState(), width: w, height: h });
     for (const v of ['today', 'grammar', 'vocab', 'practice', 'talk', 'errors', 'progress', 'settings']) {
-      await page.click(`nav a[href="#${v}"]`);
+      await page.click(`nav a[href="#${v}"]:visible`);
       await page.waitForFunction(v => document.querySelector('main').dataset.view === v, v);
       await page.waitForTimeout(150);
       await noOverflow(page);

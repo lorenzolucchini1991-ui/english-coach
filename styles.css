@@ -175,3 +175,19 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
 .fig > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .legend { font-size: 14px; color: var(--muted); }
 .no-tts .say { display: none !important; }
+/* correzioni dopo il controllo visivo */
+.grid > .card { margin-top: 0; }
+.card.ruled { background-image: repeating-linear-gradient(to bottom, transparent 0 31px, var(--line) 31px 32px); }
+@media (max-width: 899px) { .top { backdrop-filter: none; background: var(--bg); } }
+.tabs button { flex: none; }
+.kpis { grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); }
+#nav2 { display: none; }
+@media (max-width: 899px) {
+  #nav a.m-top { display: none; }
+  #nav2 { display: flex; gap: 2px; margin-left: auto; }
+  #nav2 a { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 8px; color: var(--muted); }
+  #nav2 a svg { width: 22px; height: 22px; }
+  #nav2 a span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  #nav2 a[aria-current=page] { color: var(--blue); background: var(--blue-soft); }
+  #nav a { min-width: 0; flex: 1 1 0; }
+}

@@ -20,7 +20,7 @@ export function render(el) {
 
   el.innerHTML = h`
     <h1>Progressi</h1>
-    <div class="grid" style="margin-bottom:22px">
+    <div class="grid kpis" style="margin-bottom:22px">
       <div class="card"><div class="kpi">${s.profile.level || '—'}</div><div class="muted">${LEVEL_NAMES[s.profile.level] || ''}</div></div>
       <div class="card"><div class="kpi">${s.streak.count}</div><div class="muted">giorni di fila</div></div>
       <div class="card"><div class="kpi">${s.sessions.length}</div><div class="muted">sessioni fatte</div></div>
@@ -53,7 +53,7 @@ export function render(el) {
   if (!fig) return;
   const pts = warm.map(t => t.score / t.total);
   const draw = () => {
-    const W = fig.clientWidth, H = fig.clientHeight, padL = 36, padR = 12, padT = 12, padB = 24;
+    const W = fig.clientWidth, H = fig.clientHeight, padL = 40, padR = 14, padT = 22, padB = 22;
     const x = i => padL + (pts.length === 1 ? (W - padL - padR) / 2 : (i / (pts.length - 1)) * (W - padL - padR));
     const y = v => padT + (1 - v) * (H - padT - padB);
     const grid = [0, 0.5, 1].map(v => `<line x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${padL - 6}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="var(--muted)">${v * 100}%</text>`).join('');

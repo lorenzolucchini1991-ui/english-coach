@@ -30,7 +30,7 @@ export function render(el) {
       <h1>I tuoi errori</h1>
       <p class="lead">Ogni errore torna a intervalli crescenti (1, 3, 7, 14, 30 giorni) ed è superato dopo 3 risposte giuste in giorni diversi.</p>
       ${!errors.length ? h`<div class="empty"><p><strong>Nessun errore salvato.</strong></p><p>Quando sbagli in un esercizio, l’errore arriva qui con la sua spiegazione.</p></div>` : h`
-      <div class="grid" style="margin-bottom:18px">
+      <div class="grid kpis" style="margin-bottom:18px">
         <div class="card"><div class="kpi">${active.length}</div><div class="muted">da superare</div></div>
         <div class="card"><div class="kpi" style="color:var(--red)">${due.length}</div><div class="muted">da ripassare oggi</div></div>
         <div class="card"><div class="kpi" style="color:var(--ok)">${mastered.length}</div><div class="muted">superati</div></div>
