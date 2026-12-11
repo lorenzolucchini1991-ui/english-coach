@@ -271,6 +271,55 @@ t('teach-back stores a score', async b => {
   assert.equal(s.topics.e23.teach[0].score, 7);
 });
 
+// ---------- Task 8: archivio errori ----------
+const mkErr = (id, count, extra = {}) => ({ id, topic: 'e26', kind: 'tense', wrong: `wrong ${id}`, correct: `right ${id}`, why: `why ${id}`, count, first: TODAY, last: TODAY, due: TODAY, box: 0, winDays: [], mastered: false, source: 'quiz', ...extra });
+t('targeted practice reviews the linked errors', async b => {
+  const errs = [mkErr('err1', 3), mkErr('err2', 2), mkErr('err3', 1, { kind: 'preposition' }), mkErr('old', 5, { mastered: true })];
+  const { page, errors } = await open(b, { state: baseState({ errors: errs }), hash: 'errors' });
+  await page.getByText('wrong err1').waitFor();
+  assert.match(await page.textContent('main'), /Calco|Tempo verbale/);
+  await page.click('button:has-text("Esercizi mirati")');
+  await page.waitForSelector('.quiz');
+  await page.fill('[data-id="1"] input', 'saw');
+  await page.click('[data-id="2"] button:has-text("has lived")');
+  await page.fill('[data-id="3"] textarea', "I've never seen it.");
+  await page.click('button:has-text("Correggi")');
+  await page.waitForSelector('.quiz.graded');
+  await page.click('button:has-text("Continua")');
+  await page.locator(".alert.info", { hasText: /ripasso registrato/i }).waitFor();
+  const s = await stateOf(page);
+  for (const id of ['err1', 'err2', 'err3']) {
+    const e = s.errors.find(x => x.id === id);
+    assert.deepEqual(e.winDays, [TODAY], id);
+    assert.ok(e.due > TODAY, id);
+  }
+  assert.deepEqual(errors, []);
+});
+
+t('an error can be deleted and filters work', async b => {
+  const errs = [mkErr('err1', 3), mkErr('err2', 2, { kind: 'preposition' }), mkErr('old', 5, { mastered: true })];
+  const { page } = await open(b, { state: baseState({ errors: errs }), hash: 'errors' });
+  await page.getByText('wrong err1').waitFor();
+  assert.equal(await page.getByText('wrong old').count(), 0, 'i superati non si vedono di default');
+  await page.selectOption('#fkind', 'preposition');
+  assert.equal(await page.getByText('wrong err1').count(), 0);
+  await page.selectOption('#fstate', 'mastered');
+  await page.selectOption('#fkind', '');
+  await page.getByText('wrong old').waitFor();
+  await page.selectOption('#fstate', 'active');
+  await page.click('li[data-id="err1"] button:has-text("Elimina")');
+  await page.click('.modal button:has-text("Elimina")');
+  await page.waitForFunction(() => !document.querySelector('li[data-id="err1"]'));
+  const s = await stateOf(page);
+  assert.deepEqual(s.errors.map(e => e.id).sort(), ['err2', 'old']);
+});
+
+t('errors page shows an empty state', async b => {
+  const { page, errors } = await open(b, { state: baseState(), hash: 'errors' });
+  await page.getByText(/Nessun errore/).waitFor();
+  assert.deepEqual(errors, []);
+});
+
 // ---------- runner ----------
 const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1', '--directory', ROOT], { stdio: 'ignore' });
 let failed = 0, passed = 0;
