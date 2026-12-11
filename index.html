@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>English Coach</title>
+<meta name="description" content="Il tuo quaderno d'inglese: grammatica, vocabolario, ascolto e conversazione con correzioni e ripasso degli errori.">
+<meta name="theme-color" content="#1f3c88">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="English Coach">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Caveat:wght@600&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#today" aria-label="English Coach, vai a Oggi">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="3" width="22" height="26" rx="3" fill="#fff" stroke="currentColor" stroke-width="2"/><path d="M10 3v26" stroke="#d62839" stroke-width="2"/><path d="M13 11h10M13 16h10M13 21h7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    <span>English Coach</span>
+  </a>
+  <nav id="nav" aria-label="Sezioni"></nav>
+</header>
+<div id="offline" class="offline" hidden>Sei offline: ripassi e note funzionano, gli esercizi nuovi richiedono la rete.</div>
+<main id="app" tabindex="-1"><p class="muted pad">Caricamento…</p></main>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<noscript>Per usare English Coach attiva JavaScript.</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

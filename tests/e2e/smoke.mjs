@@ -1,0 +1,155 @@
+// Test end-to-end: avvia un server statico, apre Chromium e simula Gemini.
+// Uso: node tests/e2e/smoke.mjs [filtro]
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { installMock } from './mock-gemini.mjs';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const PORT = 8765 + Math.floor(Math.random() * 500);
+const URL = `http://127.0.0.1:${PORT}/`;
+const filter = process.argv[2] || '';
+
+const tests = [];
+const t = (name, fn) => tests.push({ name, fn });
+
+// ---------- helpers ----------
+const TODAY = (() => { const d = new Date(); const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; })();
+function baseState(extra = {}) {
+  return { v: 1, profile: { level: 'B1', placedAt: TODAY, book: 'grammar', lastLevelTestAt: TODAY }, ...extra };
+}
+async function open(browser, { state, key = 'TEST-KEY', hash = '', width = 1280, height = 900, init } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|fonts\.g/.test(m.text())) errors.push(m.text()); });
+  await page.addInitScript(([s, k]) => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    localStorage.clear();
+    if (k) localStorage.setItem('ec.apiKey', k);
+    if (s) localStorage.setItem('ec.state', JSON.stringify(s));
+  }, [state || null, key]);
+  if (init) await page.addInitScript(init);
+  const mock = await installMock(page);
+  await page.goto(URL + (hash ? '#' + hash : ''));
+  await page.waitForSelector('main[data-ready]');
+  return { ctx, page, errors, mock };
+}
+const stateOf = page => page.evaluate(() => JSON.parse(localStorage.getItem('ec.state')));
+async function noOverflow(page) {
+  const w = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(w <= 1, `overflow orizzontale di ${w}px`);
+}
+const QUIZ = `
+  const ui = await import('/js/ui.js');
+  const host = document.querySelector('main');
+  host.innerHTML = '<div id="qz"></div>';
+  window.__done = null;
+  ui.quiz(host.querySelector('#qz'), [
+    { id: 'a', type: 'gap', prompt: 'I ___ him yesterday.', answer: 'saw', why: 'past', topic: 'e26' },
+    { id: 'b', type: 'mc', prompt: 'Pick', options: ['x', 'y'], answer: 'y', why: 'y!', topic: 'e26' },
+    { id: 'c', type: 'gap', prompt: 'She ___ there.', answer: 'has been', why: 'pp', topic: 'e23' },
+  ], { level: 'B1', onDone: r => { window.__done = r; } });
+`;
+
+// ---------- Task 5: shell e quiz ----------
+t('first run shows the welcome screen', async b => {
+  const { page, errors } = await open(b, { key: '', state: null });
+  await page.getByRole('heading', { name: /Benvenut/ }).waitFor();
+  assert.deepEqual(errors, []);
+});
+
+t('with key and level the app opens on Oggi', async b => {
+  const { page, errors } = await open(b, { state: baseState() });
+  await page.getByRole('heading', { name: /Oggi/ }).first().waitFor();
+  assert.deepEqual(errors, []);
+});
+
+for (const [w, h] of [[1280, 900], [390, 844]]) {
+  t(`every nav view renders at ${w}px`, async b => {
+    const { page, errors } = await open(b, { state: baseState(), width: w, height: h });
+    for (const v of ['today', 'grammar', 'vocab', 'practice', 'talk', 'errors', 'progress', 'settings']) {
+      await page.click(`nav a[href="#${v}"]`);
+      await page.waitForFunction(v => document.querySelector('main').dataset.view === v, v);
+      await page.waitForTimeout(150);
+      await noOverflow(page);
+    }
+    assert.deepEqual(errors, []);
+  });
+}
+
+t('no horizontal overflow at 360px', async b => {
+  const { page } = await open(b, { state: baseState(), width: 360, height: 740 });
+  await noOverflow(page);
+});
+
+t('quiz grades locally and with the judge, then reports results', async b => {
+  const { page, errors, mock } = await open(b, { state: baseState() });
+  await page.evaluate(`(async () => { ${QUIZ} })()`);
+  await page.fill('[data-id="a"] input', 'have seen');
+  await page.click('[data-id="b"] button:has-text("x")');
+  await page.fill('[data-id="c"] input', 'Has  been.');
+  await page.click('button:has-text("Correggi")');
+  await page.waitForSelector('.quiz.graded');
+  assert.equal(mock.calls.length, 1, 'una sola chiamata al giudice');
+  assert.match(await page.textContent('[data-id="a"]'), /Qui serve un altro tempo verbale/);
+  assert.match(await page.textContent('.quiz-score'), /1\s*\/\s*3/);
+  await page.click('[data-id="b"] button:has-text("Gemini ha sbagliato")');
+  assert.match(await page.textContent('.quiz-score'), /2\s*\/\s*3/);
+  await page.click('button:has-text("Continua")');
+  const done = await page.evaluate(() => window.__done);
+  assert.equal(done.length, 3);
+  assert.equal(done.find(r => r.item.id === 'b').disputed, true);
+  assert.deepEqual(errors, []);
+});
+
+t('quota error keeps the typed answers', async b => {
+  const { page, mock } = await open(b, { state: baseState() });
+  await page.evaluate(`(async () => { ${QUIZ} })()`);
+  await page.fill('[data-id="a"] input', 'have seen');
+  await page.click('[data-id="b"] button:has-text("y")');
+  await page.fill('[data-id="c"] input', 'has been');
+  mock.failNext.push(429);
+  await page.click('button:has-text("Correggi")');
+  await page.getByText(/limite gratuito/).waitFor();
+  assert.equal(await page.inputValue('[data-id="a"] input'), 'have seen');
+  await page.click('button:has-text("Riprova")');
+  await page.waitForSelector('.quiz.graded');
+});
+
+t('garbage JSON twice shows a clear message', async b => {
+  const { page, mock } = await open(b, { state: baseState() });
+  await page.evaluate(`(async () => { ${QUIZ} })()`);
+  await page.fill('[data-id="a"] input', 'have seen');
+  mock.garbage = 2;
+  await page.click('button:has-text("Correggi")');
+  await page.getByText(/incomprensibile/).waitFor();
+});
+
+// ---------- runner ----------
+const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1', '--directory', ROOT], { stdio: 'ignore' });
+let failed = 0, passed = 0;
+try {
+  for (let i = 0; i < 50; i++) { try { await fetch(URL); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
+  const browser = await chromium.launch();
+  for (const { name, fn } of tests.filter(x => x.name.includes(filter))) {
+    try {
+      await Promise.race([fn(browser), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout 30s')), 30000))]);
+      passed++; console.log('ok   ' + name);
+    } catch (e) {
+      failed++; console.log('FAIL ' + name + '\n     ' + String(e.message || e).split('\n').slice(0, 6).join('\n     '));
+    }
+    for (const c of browser.contexts()) await c.close();
+  }
+  await browser.close();
+} finally {
+  server.kill();
+}
+console.log(`\n# pass ${passed}\n# fail ${failed}`);
+process.exit(failed ? 1 : 0);
