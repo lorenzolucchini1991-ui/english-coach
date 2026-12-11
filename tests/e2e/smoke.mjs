@@ -505,6 +505,57 @@ t('today shows the monthly level test reminder', async b => {
   await page.getByRole('heading', { name: /Test di livello del mese/ }).waitFor();
 });
 
+// ---------- Task 11: progressi, impostazioni, Obsidian ----------
+t('without folder access Obsidian falls back to links', async b => {
+  const { page, errors } = await open(b, { state: baseState({ errors: [mkErr('err1', 1)] }), hash: 'settings', init: () => { delete window.showDirectoryPicker; } });
+  await page.fill('#vault', 'Il mio vault');
+  await page.dispatchEvent('#vault', 'change');
+  await page.waitForSelector('a[href^="obsidian://new?vault=Il%20mio%20vault&file=English%2FErrori"]');
+  assert.equal(await page.locator('#connect').count(), 0);
+  assert.equal((await stateOf(page)).settings.vaultName, 'Il mio vault');
+  assert.deepEqual(errors, []);
+});
+
+t('backup export then import restores data', async b => {
+  const { page } = await open(b, { state: baseState({ errors: [mkErr('err1', 1)] }), hash: 'settings' });
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('button:has-text("Esporta backup")')]);
+  const text = await (await import('node:fs/promises')).readFile(await dl.path(), 'utf8');
+  assert.ok(!text.includes('TEST-KEY'));
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('ec.state')); s.errors = []; localStorage.setItem('ec.state', JSON.stringify(s)); location.reload(); });
+  await page.waitForSelector('main[data-ready]');
+  assert.equal((await stateOf(page)).errors.length, 0);
+  await page.setInputFiles('#import', { name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(text) });
+  await page.click('.modal button:has-text("Importa")');
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('ec.state')).errors.length === 1);
+});
+
+t('an invalid backup is rejected and data is kept', async b => {
+  const { page } = await open(b, { state: baseState({ errors: [mkErr('err1', 1)] }), hash: 'settings' });
+  await page.setInputFiles('#import', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"hello":1}') });
+  await page.getByText('Backup non valido').waitFor();
+  assert.equal((await stateOf(page)).errors.length, 1);
+});
+
+t('settings change voice and model', async b => {
+  const { page } = await open(b, { state: baseState(), hash: 'settings' });
+  await page.selectOption('#voice', 'en-US');
+  await page.click('button:has-text("Carica elenco")');
+  await page.selectOption('#model', 'gemini-2.5-pro');
+  const s = await stateOf(page);
+  assert.equal(s.settings.voice, 'en-US');
+  assert.equal(s.settings.model, 'gemini-2.5-pro');
+});
+
+t('progress page draws the chart on a phone', async b => {
+  const tests = [3, 5, 8].map((score, i) => ({ date: `2026-12-0${i + 1}`, kind: 'warmup', score, total: 10 }));
+  const st = baseState({ tests, errors: [mkErr('err1', 2)], vocab: [mkCard('c1', 'apple')], sessions: [{ date: TODAY, warmup: { score: 8, total: 10 }, reviewed: 1, newErrors: 0 }], topics: { g01: { status: 'done', right: 4, total: 5, unit: '' } } });
+  const { page, errors } = await open(b, { state: st, hash: 'progress', width: 360, height: 740 });
+  await page.waitForSelector('.fig svg polyline');
+  await noOverflow(page);
+  assert.match(await page.textContent('main'), /Tempo verbale/);
+  assert.deepEqual(errors, []);
+});
+
 // ---------- runner ----------
 const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1', '--directory', ROOT], { stdio: 'ignore' });
 let failed = 0, passed = 0;
