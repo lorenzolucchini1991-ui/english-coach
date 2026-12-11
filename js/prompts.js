@@ -31,7 +31,14 @@ function item(x) {
   if (str(x.errRef)) out.errRef = str(x.errRef);
   return out;
 }
-const items = x => arr(x).map(item).filter(Boolean);
+const items = x => {
+  const seen = new Set();
+  return arr(x).map(item).filter(Boolean).map(i => {
+    if (seen.has(i.id)) i.id = uid();
+    seen.add(i.id);
+    return i;
+  });
+};
 const errorRow = x => ({ wrong: str(x?.wrong), correct: str(x?.correct), why: str(x?.why), kind: kind(x?.kind), topic: topic(x?.topic) });
 const errorRows = x => arr(x).map(errorRow).filter(e => e.wrong && e.correct);
 const word = x => ({ en: str(x?.en), it: str(x?.it), pos: str(x?.pos), ipa: str(x?.ipa), example: str(x?.example) });

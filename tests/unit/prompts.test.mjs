@@ -63,3 +63,12 @@ test('levelFromPlacement', () => {
   assert.equal(levelFromPlacement(items, toA2), 'A2');
   assert.equal(levelFromPlacement(items, []), 'A1');
 });
+
+test('duplicate item ids from Gemini are made unique', () => {
+  const out = p.exercises({ topics: [], level: 'B1' }).validate({ items: [
+    { id: '1', type: 'gap', prompt: 'a ___', answer: 'x' },
+    { id: '1', type: 'gap', prompt: 'b ___', answer: 'y' },
+  ] });
+  assert.equal(out.items.length, 2);
+  assert.notEqual(out.items[0].id, out.items[1].id);
+});

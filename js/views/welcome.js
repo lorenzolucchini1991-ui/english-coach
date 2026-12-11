@@ -48,7 +48,7 @@ function keyStep(el) {
     const k = el.querySelector('#key').value.trim();
     if (!k) { msg.innerHTML = h`<div class="alert">Incolla prima la chiave.</div>`; return; }
     loading(msg, 'Provo la chiave…');
-    try { await testKey(k); testIntro(el, false); }
+    try { await testKey(k); if (getState().profile.level) go('#today'); else testIntro(el, false); }
     catch (e) { errorBox(msg, e); }
   };
   el.querySelector('#try').addEventListener('click', tryKey);

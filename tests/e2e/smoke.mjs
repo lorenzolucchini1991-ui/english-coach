@@ -556,6 +556,14 @@ t('progress page draws the chart on a phone', async b => {
   assert.deepEqual(errors, []);
 });
 
+// ---------- Revisione finale ----------
+t('re-entering a removed key keeps the existing level', async b => {
+  const { page } = await open(b, { key: '', state: baseState() });
+  await page.fill('#key', 'AGAIN');
+  await page.click('button:has-text("Prova chiave")');
+  await page.getByRole('heading', { name: /Oggi/ }).first().waitFor();
+});
+
 // ---------- runner ----------
 const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1', '--directory', ROOT], { stdio: 'ignore' });
 let failed = 0, passed = 0;
