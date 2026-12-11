@@ -370,6 +370,141 @@ t('without speech support the app degrades quietly', async b => {
   assert.deepEqual(errors, []);
 });
 
+// ---------- Task 10: attività, conversazione, sessione ----------
+const NO_SPEECH = () => { delete window.SpeechRecognition; delete window.webkitSpeechRecognition; };
+async function warmup(page) {
+  await page.click('button:has-text("Inizia il test")');
+  await page.waitForSelector('.quiz');
+  await page.fill('[data-id="1"] input', 'saw');
+  await page.click('[data-id="2"] button:has-text("has lived")');
+  await page.fill('[data-id="3"] textarea', "I've never seen it.");
+  await page.click('button:has-text("Correggi")');
+  await page.waitForSelector('.quiz.graded');
+  await page.click('button:has-text("Continua")');
+}
+t('a full daily session is recorded', async b => {
+  const st = baseState({ errors: [mkErr('err1', 2, { due: '2000-01-01' })], vocab: [mkCard('c1', 'apple')] });
+  const { page, errors } = await open(b, { state: st, hash: 'today' });
+  await page.click('a:has-text("Inizia la sessione")');
+  await warmup(page);
+  await page.waitForSelector('.steps li.now:has-text("Grammatica")');
+  await page.click('button:has-text("Salta")');
+  await page.click('button:has-text("Mostra")');
+  await page.click('button:text-is("Sapevo")');
+  await page.click('button:has-text("Continua")');
+  await page.waitForSelector('.steps li.now:has-text("Attività")');
+  await page.selectOption('#activity', 'dictation');
+  await page.waitForSelector('input.dict');
+  await page.locator('input.dict').nth(0).fill("I'm going out tonight");
+  await page.locator('input.dict').nth(1).fill('She has been to London');
+  await page.click('button:has-text("Controlla")');
+  await page.click('button:has-text("Continua")');
+  await page.waitForSelector('.steps li.now:has-text("Riepilogo")');
+  await page.click('button:has-text("Concludi la sessione")');
+  await page.getByRole('heading', { name: /Oggi/ }).first().waitFor();
+  const s = await stateOf(page);
+  assert.equal(s.sessions.length, 1);
+  assert.equal(s.sessions[0].warmup.total, 3);
+  assert.equal(s.sessions[0].reviewed, 1);
+  assert.equal(s.streak.count, 1);
+  assert.equal(s.tests.at(-1).kind, 'warmup');
+  assert.equal(s.current, null);
+  assert.ok(s.errors.some(e => e.kind === 'listening'), 'errore di ascolto dal dettato');
+  assert.deepEqual(s.errors.find(e => e.id === 'err1').winDays, [TODAY]);
+  assert.match(await page.textContent('main'), /completata/);
+  assert.deepEqual(errors, []);
+});
+
+t('a session resumes after reload', async b => {
+  const { page } = await open(b, { state: baseState(), hash: 'session' });
+  await warmup(page);
+  await page.waitForSelector('.steps li.now:has-text("Grammatica")');
+  await page.reload();
+  await page.waitForSelector('main[data-ready]');
+  await page.evaluate(() => { location.hash = '#today'; });
+  await page.click('a:has-text("Riprendi la sessione")');
+  await page.waitForSelector('.steps li.now:has-text("Grammatica")');
+});
+
+t('translation records mistakes', async b => {
+  const { page, errors } = await open(b, { state: baseState(), hash: 'practice/translation' });
+  await page.click('button:has-text("Nuovo testo")');
+  await page.waitForSelector('textarea.tr');
+  await page.locator('textarea.tr').nth(0).fill('Yesterday I have gone to the cinema.');
+  await page.locator('textarea.tr').nth(1).fill('The film was beautiful.');
+  await page.click('button:has-text("Correggi")');
+  await page.getByText('Yesterday I went to the cinema.').first().waitFor();
+  const s = await stateOf(page);
+  assert.equal(s.errors.length, 1);
+  assert.equal(s.errors[0].source, 'translation');
+  assert.deepEqual(errors, []);
+});
+
+t('micro-reading highlights deck words and saves the reading', async b => {
+  const { page, errors } = await open(b, { state: baseState({ vocab: [mkCard('c1', 'eventually')] }), hash: 'practice/reading' });
+  await page.click('button:has-text("Nuova lettura")');
+  await page.waitForSelector('.reading mark');
+  assert.equal((await page.textContent('.reading mark')).toLowerCase(), 'eventually');
+  await page.click('.reading .w:text-is("taxi.")');
+  await page.getByText('alla fine').first().waitFor();
+  await page.click('button:has-text("Aggiungi al mazzo")');
+  await page.click('[data-id="1"] button:has-text("the train")');
+  await page.click('button:has-text("Correggi")');
+  await page.click('button:has-text("Continua")');
+  const s = await stateOf(page);
+  assert.equal(s.readings.length, 1);
+  assert.equal(s.vocab.length, 2);
+  assert.deepEqual(errors, []);
+});
+
+t('film line explained and words added', async b => {
+  const { page } = await open(b, { state: baseState(), hash: 'practice/film' });
+  await page.fill('#line', 'Dude, just chill out.');
+  await page.click('button:has-text("Spiega")');
+  await page.getByText('Calmati, amico.').waitFor();
+  await page.click('button[data-add="0"]');
+  assert.equal((await stateOf(page)).vocab[0].en, 'chill out');
+});
+
+t('reading journal corrects the summary and saves words', async b => {
+  const { page } = await open(b, { state: baseState(), hash: 'practice/journal' });
+  await page.fill('#book', 'The Old Man and the Sea');
+  await page.fill('#chapter', '1');
+  await page.fill('#words', 'harpoon');
+  await page.fill('#summary', 'I have gone to London last year.');
+  await page.click('button:has-text("Salva e correggi")');
+  await page.getByText('I went to London last year.').first().waitFor();
+  const s = await stateOf(page);
+  assert.equal(s.journal.length, 1);
+  assert.equal(s.journal[0].book, 'The Old Man and the Sea');
+  assert.equal(s.errors.length, 1);
+  assert.equal(s.vocab[0].en, 'harpoon');
+});
+
+t('conversation works by typing when there is no microphone', async b => {
+  const { page, errors } = await open(b, { state: baseState(), hash: 'talk', init: NO_SPEECH });
+  await page.click('[data-scenario="bar"]');
+  await page.getByText('Hi! What can I get you?').waitFor();
+  assert.equal(await page.locator('.mic').count(), 0);
+  await page.fill('#say', 'I want a beer please');
+  await page.click('button:has-text("Invia")');
+  await page.waitForFunction(() => document.querySelectorAll('.bubble').length >= 3);
+  await page.click('button:has-text("Fine e correzioni")');
+  await page.getByText("I'd like a beer, please").first().waitFor();
+  const s = await stateOf(page);
+  assert.equal(s.errors.length, 1);
+  assert.equal(s.errors[0].source, 'talk');
+  assert.deepEqual(errors, []);
+});
+
+t('today shows the monthly level test reminder', async b => {
+  const st = baseState();
+  st.profile.lastLevelTestAt = '2026-01-01';
+  const { page } = await open(b, { state: st, hash: 'today' });
+  await page.click('a[href="#welcome/level"]');
+  await page.getByRole('heading', { name: /Test di livello del mese/ }).waitFor();
+});
+
 // ---------- runner ----------
 const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1', '--directory', ROOT], { stdio: 'ignore' });
 let failed = 0, passed = 0;

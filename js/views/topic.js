@@ -105,7 +105,7 @@ function bookTab(body, t) {
   });
 }
 
-function teach(body, t) {
+export function teach(body, t, onDone) {
   const past = getState().topics[t.id]?.teach || [];
   body.innerHTML = h`<p>Immagina di avere davanti un tuo studente. Spiegagli questa regola (in italiano o in inglese), con un paio di esempi. Ti dico se è corretta e chiara, e ti mostro come la spiegherebbe un insegnante esperto.</p>
     ${past.length ? h`<p class="small muted">Tentativi precedenti: ${past.map(x => `${x.score}/10`).join(', ')}</p>` : ''}
@@ -122,6 +122,8 @@ function teach(body, t) {
       <div>${md(out.feedback)}</div>
       ${out.missing.length ? h`<div><strong>Cosa manca</strong><ul>${out.missing.map(m => h`<li>${m}</li>`)}</ul></div>` : ''}
       <details><summary><strong>Come la spiegherebbe un insegnante esperto</strong></summary><div style="margin-top:8px">${md(out.model)}</div></details>
+      ${onDone ? h`<div><button class="btn" id="fin" type="button">Continua</button></div>` : ''}
     </div>`;
+    res.querySelector('#fin')?.addEventListener('click', () => onDone({ score: out.score }));
   });
 }
