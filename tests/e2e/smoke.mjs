@@ -564,6 +564,55 @@ t('re-entering a removed key keeps the existing level', async b => {
   await page.getByRole('heading', { name: /Oggi/ }).first().waitFor();
 });
 
+// ---------- Revisione indipendente ----------
+// Vault finto in memoria: sostituisce showDirectoryPicker.
+const FAKE_VAULT = seed => `
+  (() => {
+    const mkFile = (name, text = '') => { const f = { kind: 'file', name, text,
+      async createWritable() { let buf = ''; return { write: async c => { buf += c; }, close: async () => { f.text = buf; } }; },
+      async getFile() { return { text: async () => f.text }; } }; return f; };
+    const mkDir = name => { const d = { kind: 'directory', name, entries: {},
+      async queryPermission() { return 'granted'; }, async requestPermission() { return 'granted'; },
+      async getDirectoryHandle(n, o = {}) { if (!d.entries[n]) { if (!o.create) throw new DOMException('nf', 'NotFoundError'); d.entries[n] = mkDir(n); } return d.entries[n]; },
+      async getFileHandle(n, o = {}) { if (!d.entries[n]) { if (!o.create) throw new DOMException('nf', 'NotFoundError'); d.entries[n] = mkFile(n); } return d.entries[n]; } }; return d; };
+    const root = mkDir('Vault');
+    const seed = ${JSON.stringify(seed)};
+    if (seed) { const en = mkDir('English'); root.entries.English = en; en.entries['english-coach-backup.json'] = mkFile('english-coach-backup.json', seed); }
+    window.__vault = root;
+    window.showDirectoryPicker = async () => root;
+  })();`;
+const vaultBackup = page => page.evaluate(() => window.__vault.entries.English?.entries['english-coach-backup.json']?.text ?? null);
+const OLD_BACKUP = JSON.stringify({ app: 'english-coach', v: 1, savedAt: '2026-12-01T10:00:00Z', profile: { level: 'C1', book: 'advanced' }, errors: [] });
+
+t('connecting a vault with a backup offers to load it and keeps it', async b => {
+  const { page, errors } = await open(b, { state: baseState(), hash: 'settings', init: FAKE_VAULT(OLD_BACKUP) });
+  await page.click('#connect');
+  await page.locator('.modal').waitFor();
+  assert.equal(await vaultBackup(page), OLD_BACKUP, 'il backup non va sovrascritto prima della scelta');
+  await page.click('.modal button[data-v="1"]');
+  await page.getByText('Dati caricati dal vault').first().waitFor();
+  const s = await stateOf(page);
+  assert.equal(s.profile.level, 'C1');
+  assert.equal(JSON.parse(await vaultBackup(page)).profile.level, 'C1');
+  assert.deepEqual(errors, []);
+});
+
+t('connecting a vault and declining the backup leaves it untouched', async b => {
+  const { page } = await open(b, { state: baseState(), hash: 'settings', init: FAKE_VAULT(OLD_BACKUP) });
+  await page.click('#connect');
+  await page.click('.modal button[data-v="0"]');
+  await page.locator('#sync').waitFor();
+  assert.equal(await vaultBackup(page), OLD_BACKUP);
+  assert.equal((await stateOf(page)).profile.level, 'B1');
+});
+
+t('connecting an empty vault writes the notes', async b => {
+  const { page } = await open(b, { state: baseState(), hash: 'settings', init: FAKE_VAULT(null) });
+  await page.click('#connect');
+  await page.getByText('Cartella collegata e note scritte').first().waitFor();
+  assert.equal(JSON.parse(await vaultBackup(page)).profile.level, 'B1');
+});
+
 // ---------- runner ----------
 const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1', '--directory', ROOT], { stdio: 'ignore' });
 let failed = 0, passed = 0;

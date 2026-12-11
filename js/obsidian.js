@@ -127,14 +127,17 @@ async function idbDo(mode, fn) {
     tx.onerror = () => reject(tx.error);
   });
 }
-const getHandle = () => idbDo('readonly', st => st.get('vault')).catch(() => null);
+// La cartella resta in memoria per questa visita anche se IndexedDB non riesce a salvarla.
+let current = null;
+const getHandle = async () => current || idbDo('readonly', st => st.get('vault')).catch(() => null);
 
 export async function connectFolder() {
   const handle = await showDirectoryPicker({ id: 'ec-vault', mode: 'readwrite' });
-  await idbDo('readwrite', st => st.put(handle, 'vault'));
+  current = handle;
+  await idbDo('readwrite', st => st.put(handle, 'vault')).catch(e => console.warn('Cartella non ricordata:', e));
   return handle.name;
 }
-export async function disconnectFolder() { await idbDo('readwrite', st => st.delete('vault')).catch(() => {}); }
+export async function disconnectFolder() { current = null; await idbDo('readwrite', st => st.delete('vault')).catch(() => {}); }
 export async function isConnected() { return supportsFolder() && !!(await getHandle()); }
 export async function folderName() { return (await getHandle())?.name || ''; }
 

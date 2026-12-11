@@ -49,7 +49,7 @@ Le note si aggiornano a ogni fine sessione (o con “Aggiorna le note ora”). L
 
 **Sul telefono:** scrivi il nome del vault nelle Impostazioni e usa **Apri in Obsidian** per ogni nota, oppure **Scarica**.
 
-**Passare da un dispositivo all’altro:** se il vault è sincronizzato (Obsidian Sync, iCloud, Syncthing…), sull’altro PC collega la stessa cartella e premi **Carica i dati dal vault**. In alternativa usa **Esporta backup / Importa backup**.
+**Passare da un dispositivo all’altro:** se il vault è sincronizzato (Obsidian Sync, iCloud, Syncthing…), sull’altro PC collega la stessa cartella: l’app trova il backup e ti chiede se caricarlo (rispondi **Carica**). Non sovrascrive mai il backup del vault senza chiedere. In alternativa usa **Esporta backup / Importa backup**.
 
 ## 5. Come usarla con i libri
 

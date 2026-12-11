@@ -138,9 +138,28 @@ export async function render(el) {
   $('#vault').addEventListener('change', e => { set(d => { d.settings.vaultName = e.target.value.trim(); }); drawNotes(); });
 
   const obmsg = $('#obmsg');
+  // Prima di scrivere guarda se nel vault c'è già un backup (es. da un altro dispositivo): mai sovrascriverlo senza chiedere.
   $('#connect')?.addEventListener('click', async () => {
-    try { await ob.connectFolder(); await ob.writeNotes(ob.buildNotes(getState(), getState().settings.obsidianFolder)); toast('Cartella collegata e note scritte'); render(el); }
-    catch (e) { if (e?.name !== 'AbortError') obmsg.innerHTML = h`<div class="alert">Non riesco a usare la cartella: ${e.message}</div>`; }
+    try {
+      await ob.connectFolder();
+      const folder = getState().settings.obsidianFolder;
+      const text = await ob.readBackupFromFolder(folder);
+      if (text) {
+        let next = null;
+        try { next = importBackup(text); } catch { /* backup illeggibile: lo lasciamo dov'è */ }
+        if (next && await confirm(`Nel vault c’è già un backup (salvato il ${String(next.savedAt || '').slice(0, 10) || '?'}). Caricarlo in questo browser? È la scelta giusta se hai già usato l’app su un altro dispositivo.`, { ok: 'Carica', cancel: 'Non ora' })) {
+          replaceState(next);
+          await ob.writeNotes(ob.buildNotes(getState(), getState().settings.obsidianFolder));
+          toast('Dati caricati dal vault');
+        } else {
+          toast('Cartella collegata. Il backup del vault non è stato toccato.');
+        }
+      } else {
+        await ob.writeNotes(ob.buildNotes(getState(), folder));
+        toast('Cartella collegata e note scritte');
+      }
+      render(el);
+    } catch (e) { if (e?.name !== 'AbortError') obmsg.innerHTML = h`<div class="alert">Non riesco a usare la cartella: ${e.message}</div>`; }
   });
   $('#sync')?.addEventListener('click', async () => {
     try { const n = await ob.writeNotes(ob.buildNotes(getState(), getState().settings.obsidianFolder)); toast(`${n} file aggiornati`); }
